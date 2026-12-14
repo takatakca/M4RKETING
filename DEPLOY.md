@@ -1,10 +1,11 @@
 # DEPLOY — M4RKETING by TAKATAK (`EQRZ028619JRW`)
 
-État : brouillon au portail développeur, scaffold de code déposé dans ce dépôt le 2026-10-28. Voici exactement ce qui reste, pour la vague portail (aucun secret ici — noms de variables seulement).
+État : le registre interne indique que M4RKETING faisait partie de la vague de soumission Clover du 2026-11-10, en attente de revue au 2026-12-06. Le statut actuel n'a pas été vérifié dans le portail. Le dépôt contient le socle Next.js, les segments/rabais Clover et le flux de campagnes brouillon → aperçu → approbation humaine → export consentement. Ce guide sert maintenant à revalider la configuration et les portes de publication, pas à supposer qu'une nouvelle soumission est nécessaire (aucun secret ici — noms de variables seulement).
 
 ## 1. Developer Dashboard (portail développeur Clover, compte 9KJ25ATT15TTW)
 
-- [ ] Ouvrir l'app `EQRZ028619JRW` → vérifier nom, pays (Canada), type d'app.
+- [ ] **Revalider d'abord la soumission existante** de l'app `EQRZ028619JRW` : vérifier si elle est encore en attente, approuvée ou retournée « Changes Required ». Ne pas soumettre une deuxième fiche ni modifier une fiche déjà en revue sans décision de Matt.
+- [ ] Vérifier nom, pays (Canada), type d'app.
 - [ ] **Permissions** à demander : Customers R/W · Inventory R/W (rabais) · Orders R · Merchant R (justifications dans `docs/listing/` quand un package existe).
 - [ ] **OAuth** : régler l'URL de redirection à `{APP_BASE_URL}/api/clover/connect/callback`.
 - [ ] **Webhooks** : régler l'URL à `{APP_BASE_URL}/api/clover/webhooks`, abonner les événements : C, O, I, A ; coller le `verificationCode` reçu au premier POST ; noter le code d'auth du webhook → variable `CLOVER_WEBHOOK_AUTH` (coffre/serveur, jamais ici).
@@ -21,9 +22,11 @@
 - [ ] Déclencher un événement de chaque type abonné et vérifier la réception au webhook (200, en-tête X-Clover-Auth validé).
 - [ ] Suivre les instructions de test du package (`docs/listing/PACKAGE.md`) pour la revue Clover.
 
-## 4. Soumission
+## 4. Revue / publication
 
-- [ ] Soumettre pour révision seulement quand la fiche, les plans et les tests ci-dessus sont verts.
+- [ ] Vérifier le résultat de la soumission existante dans le portail Clover.
+- [ ] Si Clover a demandé des changements, corriger la fiche uniquement avec l'autorisation du propriétaire et en limitant les promesses aux fonctions réellement testables.
+- [ ] Ne lancer une nouvelle soumission que si le portail confirme qu'aucune soumission active n'existe et que Matt l'autorise.
 
 ## 5. Mise en ligne de l’app (Coolify) — ajouté 2026-10-28
 
