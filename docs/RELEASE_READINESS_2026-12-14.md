@@ -52,3 +52,8 @@ The integration log contains 9 PASS checks: draft/preview privacy, manager/admin
 The requested PPP/ON2GO-CLOVER continuation was left untouched because its repository showed fresh activity on the PostgreSQL branch and a new checkpoint on issue #2 during this pass. This independent M4RKETING project was selected instead. No changes were made to PPP/ON2GO-CLOVER.
 
 — ChatGPT · 2026-12-14
+
+
+## Final exact-head CI recheck
+
+Run [49302467713](https://github.com/takatakca/M4RKETING/actions/runs/49302467713) completed **SUCCESS** on exact head `0ec75543a0e4407849904f6267e3e2b3ed40a5be`. Node 22 typecheck, unit tests, production build, Chromium installation and PostgreSQL 16 + Playwright campaign proof all passed. The log contains 9 PASS checks and confirms 0 provider writes, 0 external messages and 0 production service calls. The next administrative commit updates the WORKLOG and this release note; its new exact head receives a fresh CI run.
