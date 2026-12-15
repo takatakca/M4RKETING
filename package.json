@@ -13,7 +13,7 @@
     "verify:campaigns": "node scripts/verify-campaign-workflow.mjs"
   },
   "dependencies": {
-    "next": "16.4.2",
+    "next": "16.4.6",
     "pg": "^8.16.0",
     "react": "19.2.7",
     "react-dom": "19.2.7"
