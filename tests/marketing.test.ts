@@ -6,15 +6,17 @@ import { connect, fakeClover, MID } from './helpers';
 const DAY = 86400_000;
 const now = Date.now();
 let calls: ReturnType<typeof fakeClover>;
+let orderElements: any[];
 beforeEach(async () => {
+  orderElements = [
+    { createdTime: now - 5 * DAY, total: 2000, customers: { elements: [{ id: 'CUSTNEW00001' }] }, discounts: { elements: [{ name: 'M4 · Retour' }] } },
+    { createdTime: now - 100 * DAY, total: 1000, customers: { elements: [{ id: 'CUSTREG00001' }] } },
+    { createdTime: now - 10 * DAY, total: 1500, customers: { elements: [{ id: 'CUSTREG00001' }] } },
+    { createdTime: now - 60 * DAY, total: 1000, customers: { elements: [{ id: 'CUSTLAP00001' }] } },
+    { createdTime: now - 2 * DAY, total: 900 },
+  ];
   calls = fakeClover([(u, init) => {
-    if (u.pathname.endsWith('/orders')) return { elements: [
-      { createdTime: now - 5 * DAY, total: 2000, customers: { elements: [{ id: 'CUSTNEW00001' }] }, discounts: { elements: [{ name: 'M4 · Retour' }] } },
-      { createdTime: now - 100 * DAY, total: 1000, customers: { elements: [{ id: 'CUSTREG00001' }] } },
-      { createdTime: now - 10 * DAY, total: 1500, customers: { elements: [{ id: 'CUSTREG00001' }] } },
-      { createdTime: now - 60 * DAY, total: 1000, customers: { elements: [{ id: 'CUSTLAP00001' }] } },
-      { createdTime: now - 2 * DAY, total: 900 },
-    ] };
+    if (u.pathname.endsWith('/orders')) return { elements: orderElements };
     if (u.pathname.endsWith('/customers')) return { elements: [
       { id: 'CUSTLAP00001', firstName: 'Lou', marketingAllowed: true, phoneNumbers: { elements: [{ phoneNumber: '514-555-0199' }] } },
       { id: 'CUSTNEW00001', firstName: 'Nia', marketingAllowed: false },
@@ -35,6 +37,26 @@ describe('marketing', () => {
     if (!s.ok) throw new Error(s.error);
     expect(segmentCounts(s.list)).toEqual({ new: 1, regular: 1, lapsing: 1, lost: 0 });
     expect(s.discountUse).toEqual({ 'M4 · Retour': 1 });
+  });
+
+  it('counts each M4 discount once per live order and ignores deleted, stale and malformed orders', async () => {
+    orderElements = [
+      { id: 'ORDER-LIVE', createdTime: now - 5 * DAY, total: 1000, customers: { elements: [{ id: 'CUSTLAP00001' }] },
+        discounts: { elements: [{ name: 'M4 · Retour' }, { name: 'M4 · Retour' }, { name: 'Other offer' }] } },
+      { id: 'ORDER-DELETED', state: 'deleted', createdTime: now - 4 * DAY, total: 1000, customers: { elements: [{ id: 'CUSTLAP00001' }] },
+        discounts: { elements: [{ name: 'M4 · Retour' }] } },
+      { id: 'ORDER-STALE', createdTime: now - 181 * DAY, total: 1000, customers: { elements: [{ id: 'CUSTOLD00001' }] },
+        discounts: { elements: [{ name: 'M4 · Retour' }] } },
+      { id: 'ORDER-NO-CUSTOMER', createdTime: now - 3 * DAY, discounts: { elements: [{ name: 'M4 · Retour' }] } },
+      null,
+      { id: 'ORDER-INVALID-TIME', createdTime: 'not-a-time', customers: { elements: [{ id: 'CUSTBAD00001' }] },
+        discounts: { elements: [{ name: 'M4 · Retour' }] } },
+    ];
+    const s = await customerStats(MID, now);
+    if (!s.ok) throw new Error(s.error);
+    expect(s.discountUse).toEqual({ 'M4 · Retour': 2 });
+    expect(s.list).toHaveLength(1);
+    expect(s.list[0]).toMatchObject({ customerId: 'CUSTLAP00001', orders: 1, spentCents: 1000 });
   });
 
   it('creates its own discounts and never removes the others', async () => {
