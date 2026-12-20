@@ -28,12 +28,25 @@ export async function customerStats(mid: string, now = Date.now()): Promise<{ ok
   const by = new Map<string, Omit<CustomerStat, 'segment'>>();
   const discountUse: Record<string, number> = {};
   for (const o of r.items) {
-    for (const d of (o.discounts?.elements ?? []) as any[]) if (String(d.name ?? '').startsWith(PREFIX)) discountUse[d.name] = (discountUse[d.name] ?? 0) + 1;
-    const cid = o.customers?.elements?.[0]?.id;
-    if (!cid || o.state === 'deleted') continue;
-    const at = Number(o.createdTime) || 0;
-    const x = by.get(cid) ?? { customerId: String(cid), first: at, last: at, orders: 0, spentCents: 0 };
-    x.first = Math.min(x.first, at); x.last = Math.max(x.last, at); x.orders++; x.spentCents += Number(o.total) || 0;
+    // Clover may return deleted, malformed or out-of-window records; none may inflate live metrics.
+    if (!o || typeof o !== 'object' || Array.isArray(o) || o.state === 'deleted') continue;
+    const at = Number(o.createdTime);
+    if (!Number.isSafeInteger(at) || at < now - 180 * DAY || at > now) continue;
+
+    // A discount is measured as an order-use, not a line-item count. De-duplicate it within each order.
+    const orderDiscounts = new Set<string>();
+    const discounts = Array.isArray(o.discounts?.elements) ? o.discounts.elements : [];
+    for (const d of discounts) {
+      if (d && typeof d.name === 'string' && d.name.startsWith(PREFIX)) orderDiscounts.add(d.name);
+    }
+    for (const name of orderDiscounts) discountUse[name] = (discountUse[name] ?? 0) + 1;
+
+    const customers = Array.isArray(o.customers?.elements) ? o.customers.elements : [];
+    const cid = customers[0]?.id;
+    if (typeof cid !== 'string' || !cid) continue;
+    const x = by.get(cid) ?? { customerId: cid, first: at, last: at, orders: 0, spentCents: 0 };
+    x.first = Math.min(x.first, at); x.last = Math.max(x.last, at); x.orders++;
+    const total = Number(o.total); x.spentCents += Number.isFinite(total) ? total : 0;
     by.set(cid, x);
   }
   return { ok: true, list: [...by.values()].map((x) => ({ ...x, segment: segmentOf(x.first, x.last, now) })), discountUse };
