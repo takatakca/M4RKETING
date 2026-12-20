@@ -1,0 +1,66 @@
+name: M4RKETING CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m4rketing-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, tests, build and PostgreSQL/browser proof
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: m4rketing
+          POSTGRES_PASSWORD: m4rketing
+          POSTGRES_DB: m4rketing_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U m4rketing -d m4rketing_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      M4_PROOF_DATABASE_URL: postgresql://m4rketing:m4rketing@127.0.0.1:5432/m4rketing_test
+      M4_PROOF_OUTPUT: artifacts/campaign-proof
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Production build
+        run: npm run build
+      - name: Install Chromium for the isolated browser proof
+        run: npx playwright install --with-deps chromium
+      - name: PostgreSQL and browser campaign proof
+        run: npm run verify:campaigns
+      - name: Preserve synthetic proof artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m4rketing-campaign-proof
+          path: artifacts/campaign-proof/
+          if-no-files-found: ignore
+          retention-days: 7
