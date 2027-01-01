@@ -14,7 +14,21 @@
 
 ## 2. Variables d'environnement (serveur de l'app — noms seulement)
 
-`CLOVER_APP_ID` (= `EQRZ028619JRW`) · `CLOVER_CLIENT_ID` · `CLOVER_CLIENT_SECRET` · `CLOVER_WEBHOOK_AUTH` · `CLOVER_API_BASE` · `APP_BASE_URL` · `DATABASE_URL`
+Conserver les valeurs dans le gestionnaire de secrets ou la configuration approuvée. Ne consigner ici que les noms.
+Le moteur d’exécution gère NODE_ENV séparément.
+
+| Usage | Variables | Contrôle |
+|---|---|---|
+| Stockage persistant | `DATABASE_URL` | [PostgreSQL](lib/core/store.ts) est requis en production. Le mode mémoire perd les données au redémarrage. |
+| Jetons et sessions | `TOKEN_ENCRYPTION_KEY`, `SESSION_SECRET` | Préserver la [clé de chiffrement](lib/core/crypto.ts) de 32 octets et vérifier séparément la [signature des sessions](lib/core/session.ts) avec un secret d’au moins 32 caractères. |
+| Connexion Clover | `APP_BASE_URL`, `CLOVER_CLIENT_SECRET` | Vérifier l’adresse HTTPS approuvée et la [configuration OAuth](lib/clover/config.ts) avant la connexion. |
+| Après vérification du webhook | `CLOVER_WEBHOOK_AUTH` | [Authentifier les notifications](lib/clover/webhook.ts) après le §5.2. |
+| Administration et tâche planifiée | `ADMIN_TOKEN` | Un jeton d’au moins 24 caractères protège les [routes administratives](lib/core/admin.ts) et le [cron](app/api/cron/route.ts). |
+| Options Clover avec repli | `CLOVER_APP_ID`, `CLOVER_CLIENT_ID`, `CLOVER_API_BASE`, `CLOVER_WEB_URL` | Par défaut, l’[identifiant de l’application](lib/app.ts) vient du dépôt. Le [client OAuth](lib/clover/config.ts) reprend cet identifiant. Sans configuration explicite, l’API vise la production et la page d’autorisation suit la base API. |
+| Heure locale | `APP_TIMEZONE` | Le [fuseau horaire](lib/core/time.ts) dispose d’une valeur par défaut. |
+| Politiques marchands | `OWN_MERCHANTS`, `NEVER_WRITE_MERCHANTS` | Préserver les [listes autorisées](lib/app.ts) et les restrictions de lecture seule. |
+| Soutien et diagnostic facultatifs | `SUPPORT_URL`, `SOURCE_COMMIT` | Lien de soutien dans [Aide](app/app/help/page.tsx) et révision déclarée dans la [réponse de santé](app/api/health/route.ts). |
+| Suite facultative | `FOODHUB_URL`, `FOODHUB_SUITE_SECRET` | La [liaison avec Food Hub](lib/suite.ts) exige les deux variables ensemble. La laisser inactive sans autorisation. |
 
 ## 3. Test
 
@@ -33,31 +47,43 @@
 Le code est maintenant une vraie application Next.js 16 (OAuth Clover, webhooks, base de données, tableau de bord).
 Adresse proposée : `https://m4rketing.on2go.ca` (à créer dans le DNS ; toute autre adresse https fonctionne).
 
-### 5.1 Coolify (propriétaire)
+### 5.1 Contrôles du propriétaire
 
-1. Coolify → **New resource → Public/Private repository** → `takatakca/M4RKETING` → branche `main`
-   (après fusion de la PR) → **Build pack : Dockerfile** → port **3000** → domaine `https://m4rketing.on2go.ca`.
-2. Base de données : Coolify → **New resource → PostgreSQL 16** (une par app, ou une base partagée avec un utilisateur
-   par app) → copier l'URL interne dans `DATABASE_URL`. Les tables se créent seules au premier appel.
-3. Variables d'environnement (Runtime) — **noms seulement ici, valeurs dans Coolify** :
+1. **Identifier la révision approuvée.** Relever son SHA Git complet (40 caractères) dans `takatakca/M4RKETING`.
+   Rapprocher ce SHA du relevé de construction et de l’empreinte immuable de l’artefact. Conserver la référence
+   de l’artefact précédent. Ni le nom de branche ni la réussite de la CI ne prouvent la version servie.
+2. **Préparer la reprise.** Confirmer la cible autorisée, le Dockerfile, le port 3000, le domaine approuvé et
+   la base PostgreSQL 16 avec un rôle dédié. Exiger une sauvegarde, un essai de restauration isolé et la
+   compatibilité du schéma avec les deux versions. Même une première lecture de santé peut initialiser le schéma.
+3. **Contrôler la configuration du §2.** Vérifier séparément les sessions, la clé de chiffrement et les droits
+   administratifs. La route de santé ne les valide pas. Préserver les politiques marchands.
+4. **Interpréter la réponse de `GET /api/health`.** Seules les combinaisons suivantes permettent de poursuivre
+   le contrôle à la phase indiquée. Elles ne valent pas autorisation de publication.
 
-| Variable | Valeur |
-|---|---|
-| `CLOVER_APP_ID` | `EQRZ028619JRW` |
-| `CLOVER_CLIENT_SECRET` | App Secret (Developer Dashboard → app `EQRZ028619JRW` → App Settings) |
-| `CLOVER_WEBHOOK_AUTH` | code d'auth du webhook (après la vérification, étape 5.2) |
-| `CLOVER_API_BASE` | `https://api.clover.com` (sandbox : `https://apisandbox.dev.clover.com`) |
-| `APP_BASE_URL` | `https://m4rketing.on2go.ca` |
-| `DATABASE_URL` | URL PostgreSQL de Coolify |
-| `TOKEN_ENCRYPTION_KEY` | `openssl rand -hex 32` (scelle les jetons Clover des marchands — ne jamais la changer après) |
-| `SESSION_SECRET` | `openssl rand -hex 32` |
-| `ADMIN_TOKEN` | `openssl rand -hex 24` |
-| `OWN_MERCHANTS` | `YJ4W50YPJQSQ1` (On2GO.CA) et nos autres marchands : forfait VIP, jamais facturés |
-| `NEVER_WRITE_MERCHANTS` | `RNVTBYMCKXEJ1` (On2GO.ca dormant — lecture seule) |
-| `FOODHUB_URL` / `FOODHUB_SUITE_SECRET` | facultatif — lien Suite TAKATAK (voir 5.3) |
+   | Phase du webhook | HTTP | `ok` | `storage` | `storageMode` | `missing` |
+   |---|---|---|---|---|---|
+   | Avant | 200 | `true` | `ok` | `postgres` | `["CLOVER_WEBHOOK_AUTH"]` |
+   | Avant | 200 | `true` | `ok` | `postgres` | `[]` |
+   | Après | 200 | `true` | `ok` | `postgres` | `[]` |
 
-4. Deploy. Vérifier `https://m4rketing.on2go.ca/api/health` → `"ok": true`, `"storageMode": "postgres"`, `"missing": []`.
-5. Tâche planifiée Coolify (toutes les 5 min) : `curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" https://m4rketing.on2go.ca/api/cron`.
+   **Avant la vérification**, si seule `CLOVER_WEBHOOK_AUTH` manque, poursuivre uniquement vers la
+   [vérification du webhook au §5.2](#52-developer-dashboard-clover-app-eqrz028619jrw).
+   Les notifications ordinaires sont refusées (HTTP 401) en son absence.
+   Si la liste est déjà vide, ne pas reconfigurer le webhook sur ce seul constat.
+
+   **Après la vérification**, exiger une liste vide. Une liste vide ne prouve pas que Clover authentifie les échanges.
+   Dans les deux phases, bloquer si `CLOVER_CLIENT_SECRET` ou `APP_BASE_URL` manque, si la réponse est
+   incomplète, si le stockage est en mémoire (même avec HTTP 200) ou en panne (HTTP 503).
+
+   **Vérifier séparément l’identité de l’artefact.** Le champ `commit` reprend `SOURCE_COMMIT` ou vaut `null`
+   en son absence. Une saisie manuelle et les 12 caractères visibles dans Aide ne prouvent pas la révision servie.
+   Si la valeur contredit le SHA approuvé ou si le lien avec l’artefact actif reste incertain, suspendre la validation.
+5. **Contrôler la tâche planifiée.** Pour la tâche prévue toutes les cinq minutes, confirmer l’autorisation
+   d’accès à `/api/cron` par jeton administrateur. Cette route peut modifier des données. Ne pas l’utiliser comme sonde.
+
+**En cas de reprise**, suspendre la progression et faire valider l’artefact précédent, sa configuration et le
+schéma compatible. Garder la même `TOKEN_ENCRYPTION_KEY` pour relire les jetons. Contrôler à nouveau
+l’identité et la santé après toute reprise autorisée. Aucune restauration automatique de la base.
 
 ### 5.2 Developer Dashboard Clover (app `EQRZ028619JRW`)
 
