@@ -116,13 +116,15 @@ export async function updateCampaign(mid: string, id: string, input: Record<stri
 
 interface Audience { segmentCount: number; rows: string[][] }
 async function currentAudience(mid: string, segment: Segment, now = Date.now()): Promise<Result<{ audience: Audience }>> {
-  const orders = await readList(mid, 'orders', { filter: `createdTime>=${now - 180 * 86400_000}`, expand: 'customers' });
+  const windowStart = now - 180 * 86_400_000;
+  const orders = await readList(mid, 'orders', { filter: `createdTime>=${windowStart}`, expand: 'customers' });
   if (!orders.ok) return orders;
   const stats = new Map<string, { first: number; last: number }>();
   for (const order of orders.items) {
     if (!order || order.state === 'deleted') continue;
     const id = order.customers?.elements?.[0]?.id; const at = Number(order.createdTime);
-    if (typeof id !== 'string' || !Number.isFinite(at) || at <= 0 || at > now) continue;
+    // A Clover page can include older orders despite the filter. Only eligible visits define the segment.
+    if (typeof id !== 'string' || !Number.isFinite(at) || at <= 0 || at < windowStart || at > now) continue;
     const previous = stats.get(id); stats.set(id, { first: Math.min(previous?.first ?? at, at), last: Math.max(previous?.last ?? at, at) });
   }
   const ids = new Set([...stats].filter(([, s]) => segmentOf(s.first, s.last, now) === segment).map(([id]) => id));
